@@ -8,46 +8,87 @@ import SyncModal from './components/SyncModal';
 import { SunIcon, MoonIcon, SettingsIcon, LinkIcon, InstallIcon } from './components/icons';
 
 const App: React.FC = () => {
-  const [theme, setTheme] = useState<Theme>('dark');
+  const [theme, setTheme] = useState<Theme>(() => 
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  );
   const [settings, setSettings] = useState(() => {
-      const savedSettings = localStorage.getItem('syncwallpaper-settings');
-      return savedSettings ? JSON.parse(savedSettings) : {
-        autoRefreshInterval: 60,
-        aspectRatio: 'auto',
-      };
+    const savedSettings = localStorage.getItem('syncy-settings');
+    return savedSettings ? JSON.parse(savedSettings) : {
+      autoRefreshInterval: 60,
+      aspectRatio: 'auto',
+    };
   });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
   const [prompt, setPrompt] = useState('synthwave sunset');
   const [imageUrl, setImageUrl] = useState('');
+  const [prevImageUrl, setPrevImageUrl] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [detailedPrompt, setDetailedPrompt] = useState('');
   const channelRef = useRef<BroadcastChannel | null>(null);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [syncRoom, setSyncRoom] = useState<string>('default');
 
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = () => setTheme(mediaQuery.matches ? 'dark' : 'light');
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem('syncwallpaper-settings', JSON.stringify(settings));
+    localStorage.setItem('syncy-settings', JSON.stringify(settings));
   }, [settings]);
   
   useEffect(() => {
-    if ('BroadcastChannel' in window) {
-      channelRef.current = new BroadcastChannel('syncwallpaper-channel');
-      
-      const handleMessage = (event: MessageEvent) => {
-        const { type, payload } = event.data;
-        if (type === 'WALLPAPER_UPDATE') {
-          setImageUrl(payload.imageUrl);
-          setPrompt(payload.prompt);
-          setDetailedPrompt(payload.detailedPrompt);
-          setIsLoading(false);
-        }
-      };
+    const savedRoom = localStorage.getItem('syncy-room') || 'default';
+    setSyncRoom(savedRoom);
+  }, []);
 
+  // Listens for messages from the Service Worker (for background sync)
+  useEffect(() => {
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'NEW_WALLPAPER_FETCHED') {
+        const { imageUrl: newImageUrl, detailedPrompt: newDetailedPrompt } = event.data.payload;
+        updateWallpaper(newImageUrl, "Background Refresh", newDetailedPrompt);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleServiceWorkerMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleServiceWorkerMessage);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageUrl]);
+
+  const handleRoomChange = (newRoom: string) => {
+    const room = newRoom.trim() ? newRoom.trim() : 'default';
+    localStorage.setItem('syncy-room', room);
+    setSyncRoom(room);
+    if (channelRef.current) {
+        channelRef.current.close();
+    }
+    channelRef.current = new BroadcastChannel(`syncy-room-${room}`);
+    channelRef.current.onmessage = handleMessage;
+  };
+  
+  const handleMessage = (event: MessageEvent) => {
+    const { type, payload } = event.data;
+    if (type === 'WALLPAPER_UPDATE') {
+      setPrevImageUrl(imageUrl);
+      setImageUrl(payload.imageUrl);
+      setPrompt(payload.prompt);
+      setDetailedPrompt(payload.detailedPrompt);
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if ('BroadcastChannel' in window) {
+      channelRef.current = new BroadcastChannel(`syncy-room-${syncRoom}`);
       channelRef.current.addEventListener('message', handleMessage);
 
       return () => {
@@ -57,20 +98,16 @@ const App: React.FC = () => {
         }
       };
     }
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncRoom, imageUrl]);
   
   useEffect(() => {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
     };
-
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-
-    const handleAppInstalled = () => {
-      setDeferredPrompt(null);
-    };
-
+    const handleAppInstalled = () => setDeferredPrompt(null);
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
@@ -78,6 +115,28 @@ const App: React.FC = () => {
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
   }, []);
+
+  const broadcastUpdate = useCallback((newImageUrl: string, currentPrompt: string, newDetailedPrompt: string) => {
+    if (channelRef.current) {
+        channelRef.current.postMessage({
+        type: 'WALLPAPER_UPDATE',
+        payload: {
+            imageUrl: newImageUrl,
+            prompt: currentPrompt,
+            detailedPrompt: newDetailedPrompt,
+        },
+        });
+    }
+  }, []);
+
+  const updateWallpaper = useCallback((newImageUrl: string, currentPrompt: string, newDetailedPrompt: string) => {
+      setPrevImageUrl(imageUrl);
+      setImageUrl(newImageUrl);
+      setPrompt(currentPrompt);
+      setDetailedPrompt(newDetailedPrompt);
+      setIsLoading(false);
+      broadcastUpdate(newImageUrl, currentPrompt, newDetailedPrompt);
+  }, [imageUrl, broadcastUpdate]);
 
   const toggleTheme = () => {
     setTheme(prevTheme => (prevTheme === 'light' ? 'dark' : 'light'));
@@ -103,38 +162,27 @@ const App: React.FC = () => {
     setIsLoading(true);
     try {
       const newDetailedPrompt = await generateWallpaperPrompt(currentPrompt);
-      setDetailedPrompt(newDetailedPrompt);
       const { width, height } = getWallpaperDimensions();
       const newImageUrl = `https://picsum.photos/seed/${encodeURIComponent(newDetailedPrompt)}/${width}/${height}`;
 
       const img = new Image();
       img.src = newImageUrl;
-      img.onload = () => {
-        setImageUrl(newImageUrl);
-        setIsLoading(false);
-        if (channelRef.current) {
-          channelRef.current.postMessage({
-            type: 'WALLPAPER_UPDATE',
-            payload: {
-              imageUrl: newImageUrl,
-              prompt: currentPrompt,
-              detailedPrompt: newDetailedPrompt,
-            },
-          });
-        }
-      };
+      img.onload = () => updateWallpaper(newImageUrl, currentPrompt, newDetailedPrompt);
       img.onerror = () => {
         const fallbackUrl = `https://picsum.photos/${width}/${height}?random=${Date.now()}`;
-        setImageUrl(fallbackUrl);
-        setIsLoading(false);
+        updateWallpaper(fallbackUrl, currentPrompt, "A beautiful fallback image");
       };
     } catch (error) {
       console.error("Failed to fetch new wallpaper:", error);
       const { width, height } = getWallpaperDimensions();
-      setImageUrl(`https://picsum.photos/${width}/${height}?random=${Date.now()}`);
-      setIsLoading(false);
+      const fallbackUrl = `https://picsum.photos/${width}/${height}?random=${Date.now()}`;
+      updateWallpaper(fallbackUrl, currentPrompt, "A beautiful fallback image");
     }
-  }, [getWallpaperDimensions]);
+  }, [getWallpaperDimensions, updateWallpaper]);
+  
+  const handleCustomUpload = (dataUrl: string) => {
+    updateWallpaper(dataUrl, "Custom Upload", "Your uploaded image");
+  };
 
   useEffect(() => {
     fetchNewWallpaper(prompt);
@@ -146,7 +194,6 @@ const App: React.FC = () => {
       const intervalId = setInterval(() => {
         const randomThemes = ['ethereal galaxy', 'serene Japanese garden', 'minimalist desert landscape', 'cyberpunk city alley', 'tranquil waterfall'];
         const randomTheme = randomThemes[Math.floor(Math.random() * randomThemes.length)];
-        setPrompt(randomTheme);
         fetchNewWallpaper(randomTheme);
       }, settings.autoRefreshInterval * 60 * 1000);
       return () => clearInterval(intervalId);
@@ -165,31 +212,29 @@ const App: React.FC = () => {
     const { outcome } = await deferredPrompt.userChoice;
     if (outcome === 'accepted') {
       console.log('User accepted the install prompt');
-    } else {
-      console.log('User dismissed the install prompt');
     }
     setDeferredPrompt(null);
   };
 
   return (
-    <div className="relative w-screen h-screen font-sans antialiased text-slate-800 dark:text-slate-200 transition-colors duration-300">
-      <WallpaperDisplay imageUrl={imageUrl} isLoading={isLoading} />
+    <div className="relative w-screen h-screen overflow-hidden text-on-surface-light dark:text-on-surface-dark">
+      <WallpaperDisplay imageUrl={imageUrl} prevImageUrl={prevImageUrl} isLoading={isLoading} />
       
       <header className="absolute top-0 left-0 right-0 p-4 flex justify-between items-center z-20">
-        <h1 className="text-xl font-medium text-white mix-blend-difference">SyncWallpaper AI</h1>
-        <div className="flex items-center space-x-2">
+        <h1 className="text-xl font-display font-medium text-white mix-blend-difference">Syncy</h1>
+        <div className="flex items-center gap-2 p-1 bg-black/10 backdrop-blur-md rounded-full">
            {deferredPrompt && (
-             <button onClick={handleInstallClick} title="Install App" aria-label="Install App" className="p-2 rounded-full bg-indigo-500 hover:bg-indigo-600 backdrop-blur-sm transition-all text-white animate-pulse">
+             <button onClick={handleInstallClick} title="Install App" aria-label="Install App" className="p-2 rounded-full text-white hover:bg-white/20 transition-colors">
                 <InstallIcon />
             </button>
            )}
-           <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 rounded-full bg-black/20 hover:bg-black/40 backdrop-blur-sm transition-all text-white">
+           <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 rounded-full text-white hover:bg-white/20 transition-colors">
               {theme === 'light' ? <MoonIcon /> : <SunIcon />}
           </button>
-           <button onClick={() => setIsSyncModalOpen(true)} aria-label="Sync devices" className="p-2 rounded-full bg-black/20 hover:bg-black/40 backdrop-blur-sm transition-all text-white">
+           <button onClick={() => setIsSyncModalOpen(true)} aria-label="Sync devices" className="p-2 rounded-full text-white hover:bg-white/20 transition-colors">
               <LinkIcon />
           </button>
-           <button onClick={() => setIsSettingsOpen(true)} aria-label="Open settings" className="p-2 rounded-full bg-black/20 hover:bg-black/40 backdrop-blur-sm transition-all text-white">
+           <button onClick={() => setIsSettingsOpen(true)} aria-label="Open settings" className="p-2 rounded-full text-white hover:bg-white/20 transition-colors">
               <SettingsIcon />
           </button>
         </div>
@@ -199,6 +244,7 @@ const App: React.FC = () => {
         prompt={prompt} 
         setPrompt={setPrompt} 
         onGenerate={handleGenerate}
+        onUpload={handleCustomUpload}
         isLoading={isLoading}
         detailedPrompt={detailedPrompt}
       />
@@ -212,6 +258,8 @@ const App: React.FC = () => {
       <SyncModal 
         isOpen={isSyncModalOpen}
         onClose={() => setIsSyncModalOpen(false)}
+        currentRoom={syncRoom}
+        onRoomChange={handleRoomChange}
       />
     </div>
   );

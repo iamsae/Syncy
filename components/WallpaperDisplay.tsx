@@ -1,17 +1,21 @@
-
 import React from 'react';
 
 interface WallpaperDisplayProps {
   imageUrl: string;
+  prevImageUrl: string;
   isLoading: boolean;
 }
 
-const WallpaperDisplay: React.FC<WallpaperDisplayProps> = ({ imageUrl, isLoading }) => {
+const WallpaperDisplay: React.FC<WallpaperDisplayProps> = ({ imageUrl, prevImageUrl, isLoading }) => {
   return (
     <>
       <div 
-        className="fixed inset-0 bg-cover bg-center transition-all duration-1000 z-0"
-        style={{ backgroundImage: `url(${imageUrl})`, filter: isLoading ? 'blur(20px)' : 'blur(0px)', transform: isLoading ? 'scale(1.1)' : 'scale(1)' }}
+        className="fixed inset-0 bg-cover bg-center transition-opacity duration-1000 z-0"
+        style={{ backgroundImage: `url(${prevImageUrl || imageUrl})`, opacity: 1 }}
+      />
+      <div 
+        className="fixed inset-0 bg-cover bg-center transition-opacity duration-1000 z-[1]"
+        style={{ backgroundImage: `url(${imageUrl})`, opacity: isLoading ? 0 : 1 }}
       >
         <div className="absolute inset-0 bg-black/10"></div>
       </div>

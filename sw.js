@@ -1,4 +1,4 @@
-const CACHE_NAME = 'syncwallpaper-v2';
+const CACHE_NAME = 'syncy-v3';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -41,3 +41,38 @@ self.addEventListener('activate', event => {
     })
   );
 });
+
+// Listen for periodic background sync events
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag === 'update-wallpaper') {
+    event.waitUntil(fetchAndUpdateWallpaper());
+  }
+});
+
+async function fetchAndUpdateWallpaper() {
+    const detailedPrompt = 'A new beautiful background wallpaper';
+    const imageUrl = `https://picsum.photos/1920/1080?random=${Date.now()}`;
+
+    // Notify user
+    await self.registration.showNotification('New Wallpaper Ready!', {
+      body: 'A new wallpaper has been fetched for you.',
+      icon: '/icon.svg',
+      tag: 'new-wallpaper-notification'
+    });
+    
+    // Send message to any open clients
+    const clients = await self.clients.matchAll({
+      includeUncontrolled: true,
+      type: 'window',
+    });
+
+    clients.forEach(client => {
+      client.postMessage({
+        type: 'NEW_WALLPAPER_FETCHED',
+        payload: {
+          imageUrl,
+          detailedPrompt
+        }
+      });
+    });
+}

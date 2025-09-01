@@ -1,6 +1,6 @@
 {
-  "name": "SyncWallpaper AI",
-  "short_name": "SyncWallpaper",
+  "name": "Syncy",
+  "short_name": "Syncy",
   "description": "An AI-powered wallpaper application to generate and display beautiful, synchronized wallpapers across your devices.",
   "start_url": ".",
   "display": "standalone",

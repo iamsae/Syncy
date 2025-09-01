@@ -1,0 +1,75 @@
+/* styles.css */
+:root {
+  /* Light Theme Colors */
+  --primary: #6750A4;
+  --on-primary: #FFFFFF;
+  --primary-container: #EADDFF;
+  --on-primary-container: #21005D;
+  --surface: #FFFBFE;
+  --on-surface: #1C1B1F;
+  --surface-container: #F3EDF7;
+  --surface-container-high: #E7E0EC;
+  --outline: #79747E;
+  --scrim: #000000;
+}
+
+.dark {
+  /* Dark Theme Colors */
+  --primary: #D0BCFF;
+  --on-primary: #381E72;
+  --primary-container: #4F378B;
+  --on-primary-container: #EADDFF;
+  --surface: #141218;
+  --on-surface: #E6E1E5;
+  --surface-container: #211F26;
+  --surface-container-high: #2b2930;
+  --outline: #938F99;
+  --scrim: #000000;
+}
+
+body {
+  font-family: 'Roboto Flex', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, .font-display {
+  font-family: 'Google Sans', sans-serif;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes scaleIn {
+  from { transform: scale(0.95); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@keyframes scaleOut {
+    from { transform: scale(1); opacity: 1; }
+    to { transform: scale(0.95); opacity: 0; }
+}
+
+.modal-content {
+  animation: scaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.modal-backdrop {
+    animation: fadeIn 0.3s ease-out forwards;
+}
+
+.modal-content-out {
+    animation: scaleOut 0.2s ease-in forwards;
+}
+
+.modal-backdrop-out {
+    animation: fadeOut 0.2s ease-in forwards;
+}

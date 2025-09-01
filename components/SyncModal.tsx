@@ -4,97 +4,101 @@ import { CloseIcon } from './icons';
 interface SyncModalProps {
   isOpen: boolean;
   onClose: () => void;
+  currentRoom: string;
+  onRoomChange: (newRoom: string) => void;
 }
 
-const generateSyncId = () => Math.random().toString(36).substring(2, 8).toUpperCase();
-
-const SyncModal: React.FC<SyncModalProps> = ({ isOpen, onClose }) => {
-  const [syncId, setSyncId] = useState('');
-  const [remoteId, setRemoteId] = useState('');
-  const [copyButtonText, setCopyButtonText] = useState('Copy');
+const SyncModal: React.FC<SyncModalProps> = ({ isOpen, onClose, currentRoom, onRoomChange }) => {
+  const [roomInput, setRoomInput] = useState(currentRoom);
+  const [isRendered, setIsRendered] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
-      let localId = localStorage.getItem('syncwallpaper-sync-id');
-      if (!localId) {
-        localId = generateSyncId();
-        localStorage.setItem('syncwallpaper-sync-id', localId);
-      }
-      setSyncId(localId);
-      setCopyButtonText('Copy'); // Reset button text when modal opens
+      setIsRendered(true);
+      setRoomInput(currentRoom);
     }
-  }, [isOpen]);
+  }, [isOpen, currentRoom]);
 
-  if (!isOpen) return null;
-
-  const handleConnect = () => {
-    if (remoteId.trim()) {
-      alert(`Connecting to room: ${remoteId}. This feature requires a backend to be fully functional.`);
-      // In a real application, you would connect to a service like Firebase
-      // using remoteId as the channel/room name to sync data.
-      onClose();
+  const handleAnimationEnd = () => {
+    if (!isOpen) {
+      setIsRendered(false);
     }
   };
-  
-  const handleCopyId = () => {
-    navigator.clipboard.writeText(syncId).then(() => {
-      setCopyButtonText('Copied!');
-      setTimeout(() => setCopyButtonText('Copy'), 2000);
-    });
+
+  const handleJoinRoom = () => {
+    onRoomChange(roomInput);
+    onClose();
   };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      handleJoinRoom();
+    }
+  };
+
+  if (!isRendered) {
+    return null;
+  }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-md" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
+    <div 
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-scrim-light/50 dark:bg-scrim-dark/50 ${isOpen ? 'modal-backdrop' : 'modal-backdrop-out'}`} 
+      onClick={onClose} 
+      onAnimationEnd={handleAnimationEnd}
+      role="dialog" 
+      aria-modal="true" 
+      aria-labelledby="sync-modal-title"
+    >
       <div 
-        className="bg-slate-100 dark:bg-gray-900 text-slate-800 dark:text-slate-200 rounded-2xl shadow-2xl w-full max-w-md m-4 p-6"
+        className={`bg-surface-container-light dark:bg-surface-container-dark text-on-surface-light dark:text-on-surface-dark rounded-3xl shadow-2xl w-full max-w-md m-4 p-6 ${isOpen ? 'modal-content' : 'modal-content-out'}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex justify-between items-center mb-6">
-          <h2 id="sync-modal-title" className="text-2xl font-semibold">Sync Devices</h2>
-          <button onClick={onClose} aria-label="Close sync modal" className="p-2 rounded-full hover:bg-slate-200 dark:hover:bg-gray-700 transition-colors">
+          <h2 id="sync-modal-title" className="text-2xl font-display">Sync Devices</h2>
+          <button onClick={onClose} aria-label="Close sync modal" className="p-2 rounded-full hover:bg-black/10 dark:hover:bg-white/10 transition-colors">
             <CloseIcon />
           </button>
         </div>
 
         <div className="space-y-6">
             <div>
-                <label htmlFor="your-sync-id" className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-2">
-                Your Sync ID
+                <p className="text-sm text-on-surface-light/80 dark:text-on-surface-dark/80 mb-4">
+                    Enter a room name to sync wallpapers with other devices. Any device in the same room will stay in sync.
+                </p>
+                <label htmlFor="room-name" className="block text-sm font-medium text-on-surface-light/70 dark:text-on-surface-dark/70 mb-2">
+                Sync Room Name
                 </label>
                 <div className="flex items-center gap-2">
                     <input
-                        id="your-sync-id"
+                        id="room-name"
                         type="text"
-                        readOnly
-                        value={syncId}
-                        className="w-full p-3 bg-white dark:bg-gray-800 border border-slate-300 dark:border-gray-600 rounded-lg select-all"
+                        value={roomInput}
+                        onChange={(e) => setRoomInput(e.target.value)}
+                        onKeyDown={handleKeyDown}
+                        placeholder="e.g., my-devices"
+                        className="w-full p-3 bg-surface-light dark:bg-surface-dark border border-outline-light dark:border-outline-dark rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-light dark:focus:ring-primary-dark"
                     />
-                    <button onClick={handleCopyId} className="p-3 bg-indigo-500 hover:bg-indigo-600 text-white rounded-lg w-24 transition-colors">{copyButtonText}</button>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-gray-400 mt-1">Share this ID with your other device to sync wallpapers.</p>
-            </div>
-          
-            <div>
-                <label htmlFor="remoteId" className="block text-sm font-medium text-slate-600 dark:text-gray-400 mb-2">
-                Enter Another Device's Sync ID
-                </label>
-                <div className="flex items-center gap-2">
-                    <input
-                        id="remoteId"
-                        type="text"
-                        value={remoteId}
-                        onChange={(e) => setRemoteId(e.target.value.toUpperCase())}
-                        placeholder="ABCDEF"
-                        className="w-full p-3 bg-white dark:bg-gray-800 border border-slate-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                    <button onClick={handleConnect} className="p-3 bg-green-500 hover:bg-green-600 text-white rounded-lg w-28">Connect</button>
                 </div>
             </div>
 
-            <div className="p-4 bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-200 rounded-lg text-sm">
-                <h4 className="font-bold mb-1">How Sync Works (Preview)</h4>
-                <p>This is a preview of the cross-device sync feature. True real-time synchronization requires a cloud service (like Firebase) to relay messages between devices. The UI is ready, but the backend connection is not implemented in this demo.</p>
+            <div className="p-4 bg-primary-container-light/50 dark:bg-primary-container-dark/30 text-on-primary-container-light dark:text-on-primary-container-dark rounded-xl text-sm">
+                <p><strong className="font-medium">How Sync Works (Preview):</strong> True real-time synchronization requires a cloud service (like Firebase). This demo syncs tabs on the same browser but the UI is ready for a full backend integration.</p>
             </div>
+        </div>
+        
+        <div className="mt-8 flex justify-end gap-2">
+            <button 
+                onClick={onClose}
+                className="font-medium text-primary-light dark:text-primary-dark py-2 px-6 rounded-full hover:bg-primary-light/10 dark:hover:bg-primary-dark/10 transition-colors"
+            >
+                Cancel
+            </button>
+            <button 
+                onClick={handleJoinRoom}
+                className="bg-primary-light dark:bg-primary-dark text-on-primary-light dark:text-on-primary-dark font-medium py-2 px-6 rounded-full transition-all duration-200 hover:shadow-lg active:scale-95"
+            >
+                Join Room
+            </button>
         </div>
       </div>
     </div>

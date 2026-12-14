@@ -39,4 +39,4 @@ Rename a device and change its icon from the pencil on its row. The first device
 
 ## Building with GitHub Actions
 
-Push the project (without `android/` and `windows/`, which `.gitignore` already skips) to GitHub. The **Build** workflow runs `flutter analyze` and produces a signed-with-debug-key APK and a Windows folder as downloadable artifacts (Actions tab → the run → Artifacts). The APK installs directly; for Play Store you'd add your own signing key later.
+Push the project (without `android/` and `windows/`, which `.gitignore` already skips) to GitHub. The **Build** workflow runs `flutter analyze` and builds an APK plus the Windows release bundle (Actions tab → the run → Artifacts). Download `syncy-android` for the APK. Download and extract `syncy-windows` to get `Syncy.exe` and its required runtime files; run the executable from that extracted folder. The APK uses the debug signing key, so for Play Store distribution you'd add your own signing key later.

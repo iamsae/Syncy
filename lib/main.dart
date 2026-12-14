@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'home_page.dart';
 import 'settings.dart';
@@ -70,7 +70,12 @@ class _AppState extends State<App> {
       final img = MemoryImage(bytes);
       final light = await ColorScheme.fromImageProvider(provider: img, brightness: Brightness.light);
       final dark = await ColorScheme.fromImageProvider(provider: img, brightness: Brightness.dark);
-      if (mounted && wallpaper?.bytes == bytes) setState(() => (_light, _dark) = (light, dark));
+      if (mounted && wallpaper?.bytes == bytes) {
+        setState(() {
+          _light = light;
+          _dark = dark;
+        });
+      }
     } catch (_) {} // keep the neutral palette
   }
 

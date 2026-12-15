@@ -5,7 +5,7 @@ Keeps the real wallpaper in sync across your devices on one network. Android and
 ## Setup (once)
 
 ```
-dart tool/setup.dart         # generates android/ and windows/, adds the wallpaper permission and native code
+dart tool/setup.dart         # generates android/ and windows/ and applies Syncy's native configuration
 flutter pub get
 flutter run                  # pick a device
 ```

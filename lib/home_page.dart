@@ -4,7 +4,7 @@ import 'settings.dart';
 import 'sheets.dart';
 import 'sync_service.dart';
 
-class HomePage extends StatelessWidget {
+class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
     required this.settings,
@@ -22,6 +22,92 @@ class HomePage extends StatelessWidget {
   final bool busy;
   final VoidCallback onNext, onUpload;
   final VoidCallback? onApply;
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  bool _showingRequest = false;
+  final _shownRequests = <String>{};
+
+  Settings get settings => widget.settings;
+  Sync get sync => widget.sync;
+  Wallpaper? get wallpaper => widget.wallpaper;
+  bool get busy => widget.busy;
+  VoidCallback get onNext => widget.onNext;
+  VoidCallback get onUpload => widget.onUpload;
+  VoidCallback? get onApply => widget.onApply;
+
+  @override
+  void initState() {
+    super.initState();
+    sync.addListener(_showJoinRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showJoinRequest());
+  }
+
+  @override
+  void didUpdateWidget(covariant HomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sync != widget.sync) {
+      oldWidget.sync.removeListener(_showJoinRequest);
+      sync.addListener(_showJoinRequest);
+    }
+    _showJoinRequest();
+  }
+
+  @override
+  void dispose() {
+    sync.removeListener(_showJoinRequest);
+    super.dispose();
+  }
+
+  void _showJoinRequest() {
+    if (!mounted || _showingRequest || !settings.isHost) return;
+    JoinRequest? next;
+    for (final request in sync.pendingRequests) {
+      if (!_shownRequests.contains(request.id)) {
+        next = request;
+        break;
+      }
+    }
+    if (next == null) return;
+    _showingRequest = true;
+    _shownRequests.add(next.id);
+    final request = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _showingRequest = false;
+        return;
+      }
+      final accepted = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Device wants to join'),
+          content: Text(
+              '${request.name} (${request.address}) is requesting access to this sync group.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Decline'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Accept'),
+            ),
+          ],
+        ),
+      );
+      if (accepted == true) {
+        await sync.approveRequest(request.id);
+      } else {
+        await sync.rejectRequest(request.id);
+      }
+      _showingRequest = false;
+      _showJoinRequest();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

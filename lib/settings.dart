@@ -14,8 +14,8 @@ const deviceIcons = <IconData>[
   Icons.tv,
 ];
 
-/// Device identity, preferences and the pairing code.
-/// The code is a secret, so it lives in secure storage, not in preferences.
+/// Device identity, preferences and the shared group secret.
+/// The group secret lives in secure storage, not in preferences.
 class Settings extends ChangeNotifier {
   Settings._(this._p);
   final SharedPreferences _p;

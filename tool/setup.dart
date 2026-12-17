@@ -1,5 +1,5 @@
-// One-time setup: generates the Android and Windows runners, then adds
-// Syncy's wallpaper permission and native code.
+// Generates the Android and Windows runners, then adds Syncy's native
+// configuration and the Android release-lint workaround.
 //   dart tool/setup.dart
 import 'dart:io';
 
@@ -23,6 +23,8 @@ Future<void> main() async {
   }
   tmp.deleteSync(recursive: true);
 
+  _disableFileSelectorReleaseLint();
+
   final kotlin = Directory('android/app/src/main/kotlin/app/syncy/syncy')..createSync(recursive: true);
   File('android_overlay/MainActivity.kt').copySync('${kotlin.path}/MainActivity.kt');
 
@@ -39,6 +41,46 @@ Future<void> main() async {
     manifest.writeAsStringSync(m);
   }
   stdout.writeln('\nDone. Run: flutter pub get && flutter run');
+}
+
+void _disableFileSelectorReleaseLint() {
+  const marker = '// Syncy: skip the crashing file_selector_android release lint task.';
+  final kotlin = File('android/build.gradle.kts');
+  final groovy = File('android/build.gradle');
+  final config = kotlin.existsSync() ? kotlin : groovy.existsSync() ? groovy : null;
+  if (config == null) {
+    throw StateError('Flutter did not generate android/build.gradle or android/build.gradle.kts.');
+  }
+
+  final contents = config.readAsStringSync();
+  if (contents.contains(marker)) return;
+
+  final workaround = config.path.endsWith('.kts')
+      ? '''
+$marker
+subprojects {
+    if (name == "file_selector_android") {
+        tasks.configureEach {
+            if (name == "lintVitalAnalyzeRelease") {
+                enabled = false
+            }
+        }
+    }
+}
+'''
+      : '''
+$marker
+subprojects {
+    if (name == 'file_selector_android') {
+        tasks.configureEach {
+            if (name == 'lintVitalAnalyzeRelease') {
+                enabled = false
+            }
+        }
+    }
+}
+''';
+  config.writeAsStringSync('$contents\n$workaround');
 }
 
 void _copy(Directory from, Directory to) {
